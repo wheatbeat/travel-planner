@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>旅行规划表 — A4 打印</title>
+
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <!-- Font Awesome -->
+  <script src="https://kit.fontawesome.com/yourkitid.js" crossorigin="anonymous"></script>
+  <!-- 如果没有 Font Awesome kit，可以改为下面的 CDN（注意某些环境需要替换） -->
+  <!-- <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"> -->
+
+  <style>
+    /* -- 基本重置 -- */
+    * { box-sizing: border-box; -webkit-print-color-adjust: exact; }
+    html,body { height:100%; margin:0; padding:0; font-family: "Inter", Arial, sans-serif; color:#111; background:#f0f0f0; }
+
+    /* -- A4 容器: 使用 mm 单位确保打印时准确 -- */
+    .a4 {
+      width:210mm;
+      height:297mm;
+      margin:20px auto;
+      background: #fff;
+      position: relative;
+      box-shadow: 0 8px 18px rgba(0,0,0,0.08);
+      overflow: hidden;
+    }
+
+    /* 打印边距建议 10mm 四周，内容区限制在 margins 内 */
+    .safe-area {
+      position: absolute;
+      left:10mm; top:10mm; right:10mm; bottom:10mm;
+      display: grid;
+      grid-template-columns: 1fr 0.95fr; /* 左侧主信息、右侧辅助信息 */
+      grid-template-rows: auto 1fr;
+      gap:8mm;
+      padding:6mm;
+      background: linear-gradient(180deg,#ffffff 0%, #ffffff 100%);
+    }
+
+    /* 顶部工具栏（仅屏幕可见） */
+    .tools {
+      position: absolute;
+      top:8px; left:50%; transform:translateX(-50%);
+      z-index:20;
+      display:flex; gap:8px;
+    }
+    .btn {
+      font-size:13px; padding:8px 12px; border-radius:6px; border:1px solid #cfcfcf; background:#fff; cursor:pointer;
+      box-shadow: 0 1px 0 rgba(0,0,0,0.03);
+      display:flex; align-items:center; gap:8px;
+    }
+    .btn:active { transform: translateY(1px); }
+
+    /* 头部：目的地标题占满两列 */
+    .title-area {
+      grid-column: 1 / span 2;
+      display:flex; justify-content:space-between; align-items:flex-start;
+      border-bottom:1px dashed #ddd; padding-bottom:6px;
+    }
+    .title-left {
+      display:flex; gap:12px; align-items:center;
+    }
+    .destination {
+      font-size:20pt; font-weight:700; letter-spacing:0.2px;
+    }
+    .meta {
+      font-size:9pt; color:#333; margin-top:4px;
+    }
+
+    .title-right {
+      text-align:right;
+    }
+    .weather {
+      background:#fafafa; border:1px solid #eee; padding:6px 8px; border-radius:6px; font-size:10pt;
+      display:inline-flex; gap:8px; align-items:center;
+    }
+
+    /* 左侧主栏：行程概览 + 详细时间表 */
+    .left-column {
+      padding-right:6mm;
+      display:flex; flex-direction:column; gap:8px;
+      overflow:visible;
+    }
+
+    .overview {
+      border:1px solid #e6e6e6; border-radius:8px; padding:8px;
+      background: linear-gradient(180deg, #fff 0%, #fff 100%);
+    }
+    .overview h3 { margin:0 0 6px 0; font-size:11pt; }
+    .day-list { display:flex; gap:6px; flex-wrap:wrap; }
+    .day-card {
+      border:1px solid #eee; padding:6px 8px; border-radius:6px;
+      min-width:120px; font-size:9pt; background:#fff;
+      display:flex; gap:8px; align-items:flex-start;
+    }
+    .legend { display:flex; gap:8px; align-items:center; margin-top:6px; font-size:9pt; color:#444; }
+
+    /* 详细时间表（时间轴风格） */
+    .schedule {
+      border:1px solid #e6e6e6; border-radius:8px; padding:8px; margin-top:6px;
+    }
+    .schedule h3 { margin:0 0 6px 0; font-size:11pt; }
+    .timeline { display:grid; gap:6px; }
+    .entry {
+      display:grid; grid-template-columns: 20% 80%; gap:6px; align-items:start;
+      padding:6px; border-radius:6px;
+    }
+    .entry + .entry { border-top:1px dashed #eee; padding-top:8px; margin-top:8px; }
+    .time { font-weight:600; font-size:9pt; color:#222; }
+    .event {
+      font-size:9pt; color:#111;
+    }
+    .event .place { font-size:8.5pt; color:#555; margin-top:4px; }
+    .tag { display:inline-block; padding:2px 6px; border-radius:12px; font-size:8pt; margin-top:6px; }
+
+    /* 右侧辅助栏：交通、住宿、实用信息、地图小示意 */
+    .right-column {
+      display:flex; flex-direction:column; gap:8px; padding-left:6mm;
+    }
+    .card { border:1px solid #e6e6e6; border-radius:8px; padding:8px; background:#fff; }
+    .card h4 { margin:0 0 6px 0; font-size:10pt; }
+
+    .transport .legs { font-size:9pt; line-height:1.4; color:#222; }
+    .accom .hotel { font-size:9pt; color:#111; margin-bottom:6px; }
+    .contacts { font-size:9pt; color:#222; display:flex; flex-direction:column; gap:6px; }
+
+    /* 简洁地图/路线示意（SVG） */
+    .map {
+      width:100%; height:110px; border-radius:6px; overflow:hidden; display:flex; align-items:center; justify-content:center;
+      background: linear-gradient(180deg,#fbfbfb,#fff);
+      border:1px solid #efefef;
+    }
+    .map svg { width:100%; height:100%; }
+
+    /* 底部实用信息区 */
+    .bottom-bar {
+      grid-column:1 / span 2;
+      display:flex; justify-content:space-between; gap:8px; align-items:flex-start;
+    }
+    .notes { flex:1; font-size:9pt; color:#333; }
+    .checklist { width:220px; font-size:9pt; }
+
+    /* 裁切线（可切换显示） */
+    .crop-marks {
+      position:absolute; inset:0; pointer-events:none;
+      display:none;
+    }
+    .crop-marks.on { display:block; }
+    .crop-marks div {
+      position:absolute; border:1px dashed #999;
+    }
+    .crop-top { left:9mm; right:9mm; top:9mm; height:0; border-top-width:1px; }
+    .crop-bottom { left:9mm; right:9mm; bottom:9mm; height:0; border-bottom-width:1px; }
+    .crop-left { top:9mm; bottom:9mm; left:9mm; width:0; border-left-width:1px; }
+    .crop-right { top:9mm; bottom:9mm; right:9mm; width:0; border-right-width:1px; }
+
+    /* 色彩编码（打印友好，灰度下可区分） */
+    .c-spot { background:#f8f3e9; border-left:4px solid #dba84e; }
+    .c-eat  { background:#f7f8fb; border-left:4px solid #6fa8dc; }
+    .c-trans{ background:#fff8f8; border-left:4px solid #d9534f; }
+    .c-free { background:#f8fff5; border-left:4px solid #61a15a; }
+
+    /* 图标（FA fallback） */
+    .icon { width:18px; height:18px; display:inline-flex; align-items:center; justify-content:center; font-size:11px; margin-right:6px; }
+
+    /* 打印样式 */
+    @page {
+      size: A4;
+      margin: 10mm;
+    }
+    @media print {
+      body { background: #fff; }
+      .a4 { box-shadow:none; margin:0; }
+      .tools { display:none !important; } /* 隐藏页面按钮 */
+      .btn { display:none !important; }
+      .safe-area { padding:0; gap:6mm; }
+      .crop-marks { display:none !important; } /* 默认打印不出裁切线，除非用户想要 */
+    }
+
+    /* 小屏幕预览调整（不影响打印） */
+    @media (max-width:900px) {
+      .a4 { transform:scale(0.85); transform-origin:top center; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部屏幕工具 -->
+  <div class="tools" role="toolbar" aria-label="print tools">
+    <button class="btn" id="btnPrint" title="打印 (Ctrl+P)">
+      <i class="fa fa-print" aria-hidden="true"></i> 打印
+    </button>
+    <button class="btn" id="toggleCrop" title="切换裁切线">
+      <i class="fa fa-cut" aria-hidden="true"></i> 裁切线
+    </button>
+    <button class="btn" id="downloadPdf" title="生成 PDF（浏览器另存为 PDF）">
+      <i class="fa fa-file-pdf" aria-hidden="true"></i> 另存为 PDF
+    </button>
+  </div>
+
+  <!-- A4 画布 -->
+  <div class="a4" role="document" aria-label="旅行规划表 A4">
+    <div class="safe-area" id="safeArea">
+
+      <!-- 标题区（占两列） -->
+      <div class="title-area">
+        <div class="title-left">
+          <div>
+            <div class="destination">上海 — 一日游（示例）</div>
+            <div class="meta">2025年3月30日（星期日） · 共1天 · 行程人：张三 / 团队：单人出行</div>
+          </div>
+        </div>
+        <div class="title-right">
+          <div class="weather" title="天气">
+            <i class="fa fa-cloud" aria-hidden="true"></i>
+            <div style="text-align:right;">
+              <div style="font-weight:700;">阴 13°C / 7°C</div>
+              <div style="font-size:9px;">东风1-3级 · 出行建议：带外套、雨伞</div>
+            </div>
+          </div>
+          <div style="margin-top:6px; font-size:9pt; color:#666;">版本：示例行程 v1.0</div>
+        </div>
+      </div>
+
+      <!-- 左列：概览 + 详细 -->
+      <div class="left-column">
+
+        <!-- 行程概览 -->
+        <div class="overview card">
+          <h3><i class="fa fa-calendar-check" aria-hidden="true"></i> 行程概览</h3>
+          <div class="day-list" aria-hidden="false">
+            <div class="day-card c-spot">
+              <div class="icon"><i class="fa fa-landmark" aria-hidden="true"></i></div>
+              <div>
+                <div style="font-weight:700;">09:00 - 11:00</div>
+                <div style="font-size:9pt;">豫园 — 景点</div>
+              </div>
+            </div>
+            <div class="day-card c-eat">
+              <div class="icon"><i class="fa fa-utensils" aria-hidden="true"></i></div>
+              <div>
+                <div style="font-weight:700;">11:00 - 12:30</div>
+                <div style="font-size:9pt;">城隍庙午餐 — 餐饮</div>
+              </div>
+            </div>
+            <div class="day-card c-spot">
+              <div class="icon"><i class="fa fa-tv" aria-hidden="true"></i></div>
+              <div>
+                <div style="font-weight:700;">13:30 - 15:00</div>
+                <div style="font-size:9pt;">东方明珠 — 景点</div>
+              </div>
+            </div>
+            <div class="day-card c-free">
+              <div class="icon"><i class="fa fa-walking" aria-hidden="true"></i></div>
+              <div>
+                <div style="font-weight:700;">15:30 - 17:30</div>
+                <div style="font-size:9pt;">漫步陆家嘴 — 自由活动</div>
+              </div>
+            </div>
+            <div class="day-card c-eat">
+              <div class="icon"><i class="fa fa-ship" aria-hidden="true"></i></div>
+              <div>
+                <div style="font-weight:700;">18:30 - 21:00</div>
+                <div style="font-size:9pt;">黄浦江夜游 / 迪士尼小镇 — 夜间</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="legend">
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span style="display:inline-block;width:10px;height:10px;background:#dba84e;border-radius:2px;"></span> 景点
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span style="display:inline-block;width:10px;height:10px;background:#6fa8dc;border-radius:2px;"></span> 餐饮
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span style="display:inline-block;width:10px;height:10px;background:#61a15a;border-radius:2px;"></span> 自由/休闲
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span style="display:inline-block;width:10px;height:10px;background:#d9534f;border-radius:2px;"></span> 交通
+            </div>
+          </div>
+        </div>
+
+        <!-- 详细时间表 -->
+        <div class="schedule card">
+          <h3><i class="fa fa-clock" aria-hidden="true"></i> 详细时间表</h3>
+          <div class="timeline" role="list">
+            <div class="entry c-spot" role="listitem">
+              <div class="time">09:00 - 11:00</div>
+              <div class="event">
+                <div style="font-weight:700;">游览豫园</div>
+                <div class="place">地点：福佑路168号 · 门票：40元</div>
+                <div class="tag" style="background:#fff;border:1px solid #e0d6c7;">建议：提前买票（周末提前 1 小时）</div>
+              </div>
+            </div>
+
+            <div class="entry c-eat">
+              <div class="time">11:00 - 12:30</div>
+              <div class="event">
+                <div style="font-weight:700;">城隍庙午餐</div>
+                <div class="place">地点：城隍庙商圈 · 推荐：南翔小笼包</div>
+                <div class="tag" style="background:#f0f5fb;border:1px solid #d8e8fb;">人均约：40-80元</div>
+              </div>
+            </div>
+
+            <div class="entry c-spot">
+              <div class="time">13:30 - 15:00</div>
+              <div class="event">
+                <div style="font-weight:700;">参观东方明珠</div>
+                <div class="place">地点：世纪大道1号 · 门票：80元起</div>
+                <div class="tag" style="background:#fff;border:1px solid #e0d6c7;">注意：观光时间 60-90 分钟</div>
+              </div>
+            </div>
+
+            <div class="entry c-free">
+              <div class="time">15:30 - 17:30</div>
+              <div class="event">
+                <div style="font-weight:700;">漫步陆家嘴</div>
+                <div class="place">陆家嘴金融区 · 免费活动</div>
+                <div class="tag" style="background:#f3fff5;border:1px solid #d9ead6;">推荐打卡：滨江步道摄影点</div>
+              </div>
+            </div>
+
+            <div class="entry c-eat">
+              <div class="time">18:30 - 21:00</div>
+              <div class="event">
+                <div style="font-weight:700;">迪士尼小镇 / 黄浦江夜游</div>
+                <div class="place">详见备注 · 夜游票：约120元</div>
+                <div class="tag" style="background:#f0f5fb;border:1px solid #d8e8fb;">提示：夜间交通较拥挤</div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 右列：交通、住宿、地图、实用信息 -->
+      <div class="right-column">
+
+        <!-- 交通信息 -->
+        <div class="card transport">
+          <h4><i class="fa fa-route" aria-hidden="true"></i> 交通信息</h4>
+          <div class="legs">
+            <div style="font-weight:700; margin-bottom:6px;">主要换乘：</div>
+            <div>豫园 → 东方明珠：地铁14号线（豫园站 → 陆家嘴站），步行约10分钟，总时长约25分钟。</div>
+            <div style="margin-top:6px;">东方明珠 → 迪士尼：地铁2号线 → 16号线 → 11号线，预计约50分钟（视换乘等待时间）。</div>
+          </div>
+          <div style="margin-top:8px; font-size:9pt; color:#444;">预计交通时间与换乘点已标注，建议预留缓冲 15-20 分钟。</div>
+        </div>
+
+        <!-- 住宿与餐饮 -->
+        <div class="card accom">
+          <h4><i class="fa fa-hotel" aria-hidden="true"></i> 住宿 & 餐饮</h4>
+          <div class="hotel">
+            酒店：示例酒店 — 上海外滩 XX 号 · 入住 14:00 · 退房 12:00<br>
+            联系电话：021-XXXX-XXXX
+          </div>
+          <div style="font-weight:700; margin-bottom:6px;">推荐餐厅：</div>
+          <div style="font-size:9pt;">
+            • 老城隍庙小吃街 — 人均 30-80 元（南翔小笼必尝）<br>
+            • 中餐：外滩老牌餐厅 — 价格区间中高档（150-300 人民币/人）
+          </div>
+        </div>
+
+        <!-- 地图示意 -->
+        <div class="card">
+          <h4><i class="fa fa-map" aria-hidden="true"></i> 路线示意图</h4>
+          <div class="map" aria-hidden="true">
+            <!-- 简化 SVG 地图 / 路线示意（可替换为实际缩略图或静态地图） -->
+            <svg viewBox="0 0 300 120" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#f7f7f7"/><stop offset="1" stop-color="#fff"/></linearGradient>
+              </defs>
+              <rect x="0" y="0" width="100%" height="100%" fill="url(#g)"/>
+              <!-- nodes -->
+              <circle cx="40" cy="30" r="8" fill="#dba84e"/>
+              <text x="56" y="34" font-size="10" fill="#333">豫园</text>
+              <circle cx="160" cy="30" r="8" fill="#6fa8dc"/>
+              <text x="176" y="34" font-size="10" fill="#333">城隍庙</text>
+              <circle cx="240" cy="60" r="8" fill="#d9534f"/>
+              <text x="256" y="64" font-size="10" fill="#333">东方明珠</text>
+              <circle cx="220" cy="100" r="8" fill="#61a15a"/>
+              <text x="236" y="104" font-size="10" fill="#333">陆家嘴</text>
+              <!-- path -->
+              <path d="M48 30 C 90 30, 130 30, 152 30 S 220 50, 232 60" stroke="#b3b3b3" stroke-width="2" fill="none" stroke-dasharray="4 3"/>
+              <path d="M240 68 C 230 80, 230 92, 220 96" stroke="#b3b3b3" stroke-width="2" fill="none" stroke-dasharray="2 3"/>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 紧急信息与联系人 -->
+        <div class="card">
+          <h4><i class="fa fa-phone" aria-hidden="true"></i> 实用 & 紧急信息</h4>
+          <div class="contacts">
+            <div><strong>旅游咨询：</strong>021-12301</div>
+            <div><strong>警察：</strong>110 · <strong>急救：</strong>120</div>
+            <div><strong>本地出租／叫车：</strong>滴滴 / 大众出租</div>
+            <div style="color:#b33; font-weight:700;">小贴士：保管好证件与钱包，旅游高峰期注意人流密集。</div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 底部：备注 & 打包信息 -->
+      <div class="bottom-bar">
+        <div class="notes card">
+          <div style="font-weight:700; margin-bottom:6px;">备注</div>
+          <div style="font-size:9pt; color:#444;">
+            • 东方明珠周末与节假日游客多，建议提前订票并留出排队时间。<br>
+            • 夜游可选黄浦江游船或迪士尼小镇两种线路，视当日身体状况与交通决定。<br>
+            • 预算摘要：门票合计约 240 元 / 人（示例），餐饮及交通另计。
+          </div>
+        </div>
+
+        <div class="checklist card">
+          <div style="font-weight:700; margin-bottom:6px;">行前清单</div>
+          <div style="font-size:9pt;">
+            <label><input type="checkbox" /> 身份证/护照</label><br>
+            <label><input type="checkbox" /> 交通卡 / 手机支付</label><br>
+            <label><input type="checkbox" /> 雨具 / 外套</label><br>
+            <label><input type="checkbox" /> 门票/订单确认</label>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 裁切线（可切换） -->
+    <div class="crop-marks" id="cropMarks" aria-hidden="true">
+      <div class="crop-top"></div>
+      <div class="crop-bottom"></div>
+      <div class="crop-left"></div>
+      <div class="crop-right"></div>
+    </div>
+  </div>
+
+  <script>
+    // 交互功能：打印、裁切线切换、生成 PDF（提示）
+    (function () {
+      const btnPrint = document.getElementById('btnPrint');
+      const toggleCrop = document.getElementById('toggleCrop');
+      const downloadPdf = document.getElementById('downloadPdf');
+      const cropMarks = document.getElementById('cropMarks');
+
+      let cropOn = false;
+
+      btnPrint.addEventListener('click', function () {
+        // 在打印前短暂将裁切线可见（如果用户希望），但我们默认不在打印中输出裁切线（CSS @media print 隐藏）
+        window.print();
+      });
+
+      toggleCrop.addEventListener('click', function () {
+        cropOn = !cropOn;
+        cropMarks.classList.toggle('on', cropOn);
+        toggleCrop.style.background = cropOn ? '#fff8e6' : '#fff';
+      });
+
+      downloadPdf.addEventListener('click', function () {
+        alert('请使用浏览器的「另存为 PDF」功能 (打印 -> 选择「另存为 PDF」) 来保存该页面为 PDF。不同浏览器的打印对齐略有差异，建议使用 Chrome 或 Edge。');
+      });
+
+      // keyboard shortcut Ctrl/Cmd+P 提示绑定（浏览器自带打印）
+      document.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'p') {
+          // allow browser's own print dialog
+        }
+      });
+
+      // 可选：在页面加载时自动修正一些 print-friendly 设置（目前无须操作）
+    })();
+  </script>
+</body>
+</html>
